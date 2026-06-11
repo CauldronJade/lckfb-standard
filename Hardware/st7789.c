@@ -341,66 +341,205 @@ void st7789_draw_progress_bar(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
     }
 }
 
-/*=================== 初始化 ===================*/
+/**
+ * @brief ST7789 屏幕初始化函数
+ * @param 无
+ * @retval 无
+ * 初始化序列说明：
+ * 1. 硬件初始化（背光、复位）
+ * 2. 退出睡眠模式
+ * 3. 设置显示方向
+ * 4. 配置像素格式和显示参数
+ * 5. 伽马校准（不同厂家屏幕差异较大）
+ * 6. 开启显示并清屏
+*/
 void st7789_init(void)
 {
-    st7789_port_backlight_init();
-    st7789_port_backlight_off();
-    st7789_reset();
-
-    st7789_write_cmd(ST7789_CMD_SLEEP_OUT);
-    st7789_port_delay_ms(200);
-
-    st7789_set_direction(ST7789_DIR_PORTRAIT_0);
+    // ==================== 1. 硬件初始化 ====================
+    st7789_port_backlight_init();  							// 初始化背光 PWM
+    st7789_port_backlight_off();    						// 初始关闭背光（防止上电瞬间闪屏）
+    st7789_reset();                 						// 硬件复位屏幕
     
-    // 寄存器初始化序列
-    st7789_write_cmd(ST7789_CMD_INTERFACE_PIXEL_FORMAT);
-    st7789_write_data8(0x05);
-
-    st7789_write_cmd(0xB2);
+    // ==================== 2. 核心唤醒 ====================
+    st7789_write_cmd(ST7789_CMD_SLEEP_OUT);  				// 0x11: 退出睡眠模式
+    st7789_port_delay_ms(200);               				// 等待屏幕稳定
+    
+    // ==================== 3. 显示方向设置 ====================
+    st7789_set_direction(ST7789_DIR_PORTRAIT_0);  			// 0x36: 设置竖屏显示
+    
+    // ==================== 4. 像素格式配置 ====================
+    st7789_write_cmd(ST7789_CMD_INTERFACE_PIXEL_FORMAT); 	 // 0x3A: 像素格式命令
+    st7789_write_data8(0x05);                            	 // 0x05: 16-bit RGB565
+    
+    // ==================== 5. 帧率控制（FRMCTR1）====================
+    st7789_write_cmd(0xB2);                               	// 帧率控制命令
     {
-        uint8_t seq[] = {0x0C, 0x0C, 0x00, 0x33, 0x33};
-        st7789_write_datas(seq, sizeof(seq));
-    }
-
-    st7789_write_cmd(0xB7); 
-    st7789_write_data8(0x35);
-    st7789_write_cmd(0xBB); 
-    st7789_write_data8(0x32);
-    st7789_write_cmd(0xC2); 
-    st7789_write_data8(0x01);
-    st7789_write_cmd(0xC3); 
-    st7789_write_data8(0x15);
-    st7789_write_cmd(0xC4); 
-    st7789_write_data8(0x20);
-    st7789_write_cmd(0xC6); 
-    st7789_write_data8(0x0F);
-
-    st7789_write_cmd(0xD0);
-    {
-        uint8_t seq[] = {0xA4, 0xA1};
-        st7789_write_datas(seq, sizeof(seq));
-    }
-
-    st7789_write_cmd(0xE0);
-    {
-        uint8_t seq[] = {0xD0, 0x08, 0x0E, 0x09, 0x09, 0x05, 0x31, 0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34};
+        uint8_t seq[] = {0x0C, 0x0C, 0x00, 0x33, 0x33};   	// 帧率、刷新率等参数
         st7789_write_datas(seq, sizeof(seq));
     }
     
-    st7789_write_cmd(0xE1);
+    // ==================== 6. 帧率控制（FRMCTR2）====================
+    st7789_write_cmd(0xB7);            					 	// 帧率控制命令2
+    st7789_write_data8(0x35);         						// 设置第二帧率
+    
+    // ==================== 7. 电源控制（PORCTRL）====================
+    st7789_write_cmd(0xBB);            						// 电源控制命令
+    st7789_write_data8(0x32);          						// 设置内部电源电压
+    
+    // ==================== 8. 电源控制（GCTRL）====================
+    st7789_write_cmd(0xC2);           						// 电源控制命令
+    st7789_write_data8(0x01);         						// 设置内部参考电压
+    
+    // ==================== 9. VCOM 控制（VCOMS）====================
+    st7789_write_cmd(0xC3);            						// VCOM 控制命令
+    st7789_write_data8(0x15);          						// 设置 VCOM 电压
+    
+    // ==================== 10. LCM 控制（LCMCTRL）====================
+    st7789_write_cmd(0xC4);            						// LCM 控制命令
+    st7789_write_data8(0x20);          						// 设置 LCM 极性
+							
+    // ==================== 11. VDV 和 VRH 控制（VDVVRHEN）====================
+    st7789_write_cmd(0xC6);            						// VDV/VRH 使能命令
+    st7789_write_data8(0x0F);          						// 使能并设置值
+    
+    // ==================== 12. 电源控制（PWRCTRL1）====================
+    st7789_write_cmd(0xD0);            						// 电源控制命令1
     {
-        uint8_t seq[] = {0xD0, 0x08, 0x0E, 0x09, 0x09, 0x15, 0x31, 0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34};
+        uint8_t seq[] = {0xA4, 0xA1};   					// 设置内部电源参数
         st7789_write_datas(seq, sizeof(seq));
     }
-
-    st7789_write_cmd(0x21);
-    st7789_write_cmd(ST7789_CMD_DISPLAY_ON);
-    st7789_write_cmd(ST7789_CMD_MEMORY_WRITE);
-
-    st7789_clear(ST7789_COLOR_BLACK);
-    st7789_port_backlight_on();
+    
+    // ==================== 13. 正电压伽马校准（PVGAMCTRL）====================
+    // 注：这部分参数不同厂家屏幕差异较大，需要根据数据手册调整
+    st7789_write_cmd(0xE0);            						// 正电压伽马命令
+    {
+        uint8_t seq[] = {0xD0, 0x08, 0x0E, 0x09, 0x09, 0x05, 0x31, 
+                         0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34};
+        st7789_write_datas(seq, sizeof(seq));
+    }
+    
+    // ==================== 14. 负电压伽马校准（NVGAMCTRL）====================
+    st7789_write_cmd(0xE1);           						 // 负电压伽马命令
+    {
+        uint8_t seq[] = {0xD0, 0x08, 0x0E, 0x09, 0x09, 0x15, 0x31, 
+                         0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34};
+        st7789_write_datas(seq, sizeof(seq));
+    }
+    
+    // ==================== 15. 显示模式设置 ====================
+    st7789_write_cmd(0x21);                         		// 0x21: 反转显示模式（增强对比度）
+    st7789_write_cmd(ST7789_CMD_DISPLAY_ON);        		// 0x29: 开启显示
+    st7789_write_cmd(ST7789_CMD_MEMORY_WRITE);      		// 0x2C: 写内存命令（准备接收图像数据）
+    
+    // ==================== 16. 清屏并开背光 ====================
+    st7789_clear(ST7789_COLOR_BLACK);               		// 清屏为黑色
+    st7789_port_backlight_on();                     		// 打开背光（显示画面）
 }
+
+
+///**
+// * @brief ST7789 通用初始化函数
+// * @param 无
+// * @retval 无
+// * 
+// * 使用说明：
+// * 1. 根据屏幕厂家提供的数据手册，修改对应的寄存器配置
+// * 2. 常见的几个变体已经用注释标注，按需取消注释
+// */
+//void st7789_init(void)
+//{
+//    // ========== 1. 硬件初始化（这部分通常不用改）==========
+//    back_light_init();
+//    st7789_port_backlight_off();
+//    
+//    // 复位
+//    st7789_port_reset_clr();
+//    st7789_port_delay_ms(50);
+//    st7789_port_reset_set();
+//    st7789_port_delay_ms(120);
+//    
+//    // 退出睡眠模式
+//    st7789_write_cmd(0x11);
+//    st7789_port_delay_ms(120);
+//    
+//    // ========== 2. 核心配置（必须，根据屏幕微调）==========
+//    
+//    // 像素格式 (RGB 接口格式)
+//    // 0x05: 16-bit RGB565 格式 (最常用)
+//    // 0x06: 18-bit RGB666 格式
+//    // 0x03: 12-bit RGB444 格式
+//    st7789_write_cmd(0x3A);
+//    st7789_write_data8(0x05);   // 16-bit RGB565
+//    
+//    // 内存访问控制 (MADCTL) - 控制显示方向、RGB/BGR
+//    // 0x00: 正常方向, RGB 顺序
+//    // 0x60: 正常方向, BGR 顺序 (部分屏幕需要)
+//    // 0xC0: X 轴镜像 (90度横屏)
+//    // 0xA0: Y 轴镜像 (270度横屏)
+//    st7789_write_cmd(0x36);
+//    st7789_write_data8(0x00);   // 默认竖屏，RGB 顺序
+//    
+//    // ========== 3. 厂家特定的扩展寄存器（这部分最容易不同）==========
+//    // 下面这些寄存器配置不同厂家差异很大，需要根据手册修改
+//    
+//    // 方案 A: 最简初始化（大多数屏幕都能工作）
+//    // 如果下面的完整序列不工作，试试只保留核心配置，注释掉这部分
+//    
+//    /*
+//    // 方案 B: 完整初始化（参考官方示例）
+//    // 帧率控制 (FRMCTR1)
+//    st7789_write_cmd(0xB2);
+//    st7789_write_datas((uint8_t[]){0x0C, 0x0C, 0x00, 0x33, 0x33}, 5);
+//    
+//    // 帧率控制 (FRMCTR2)
+//    st7789_write_cmd(0xB7);
+//    st7789_write_data8(0x35);
+//    
+//    // 电源控制 (PORCTRL)
+//    st7789_write_cmd(0xBB);
+//    st7789_write_data8(0x32);
+//    
+//    // 电源控制 (GCTRL)
+//    st7789_write_cmd(0xC2);
+//    st7789_write_data8(0x01);
+//    
+//    // VCOM 控制 (VCOMS)
+//    st7789_write_cmd(0xC3);
+//    st7789_write_data8(0x15);
+//    
+//    // LCM 控制 (LCMCTRL)
+//    st7789_write_cmd(0xC4);
+//    st7789_write_data8(0x20);
+//    
+//    // VDV 和 VRH 控制 (VDVVRHEN)
+//    st7789_write_cmd(0xC6);
+//    st7789_write_data8(0x0F);
+//    
+//    // 电源控制 (PWRCTRL1)
+//    st7789_write_cmd(0xD0);
+//    st7789_write_datas((uint8_t[]){0xA4, 0xA1}, 2);
+//    
+//    // 正电压 gamma 校准 (PVGAMCTRL)
+//    st7789_write_cmd(0xE0);
+//    st7789_write_datas((uint8_t[]){0xD0, 0x08, 0x0E, 0x09, 0x09, 0x05, 0x31, 0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34}, 14);
+//    
+//    // 负电压 gamma 校准 (NVGAMCTRL)
+//    st7789_write_cmd(0xE1);
+//    st7789_write_datas((uint8_t[]){0xD0, 0x08, 0x0E, 0x09, 0x09, 0x15, 0x31, 0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34}, 14);
+//    
+//    // 反转模式 (INVON)
+//    st7789_write_cmd(0x21);
+//    */
+//    
+//    // ========== 4. 唤醒显示 ==========
+//    st7789_write_cmd(0x29);   // Display On
+//    st7789_port_delay_ms(20);
+//    
+//    // ========== 5. 清屏并开背光 ==========
+//    st7789_clear(ST7789_COLOR_BLACK);
+//    st7789_port_backlight_on();
+//}
+
 
 /*=================== Demo ===================*/
 void st7789_demo(void)
